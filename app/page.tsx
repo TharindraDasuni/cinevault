@@ -1,69 +1,177 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useCallback, useMemo, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { AnimatePresence, motion } from "framer-motion";
+import { Loader2, Plus } from "lucide-react";
+import GenreFilter, { type GenreOption } from "@/components/GenreFilter";
+import { useLibrary } from "@/components/LibraryProvider";
+import MemoryDetailModal from "@/components/MemoryDetailModal";
+import PosterCarousel from "@/components/PosterCarousel";
+import PosterGrid from "@/components/PosterGrid";
+import AmbientGlow from "@/components/AmbientGlow";
+import QuickSearch from "@/components/QuickSearch";
+import type { LibraryEntry } from "@/lib/types";
+import { useDominantColor } from "@/lib/useDominantColor";
+import { resizePoster } from "@/lib/utils";
+
+const GLOW_PALETTE = ["184 100% 50%", "333 100% 50%", "263 90% 66%"];
+
+export default function HomePage() {
+  const { entries, loading, error, refresh } = useLibrary();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [heroIndex, setHeroIndex] = useState(0);
+  const [genre, setGenre] = useState("All");
+
+  const watched = useMemo(
+    () =>
+      entries
+        .filter((entry) => entry.status === "watched")
+        .sort(
+          (a, b) =>
+            (b.watchedDate ?? "").localeCompare(a.watchedDate ?? "") ||
+            b.createdAt.localeCompare(a.createdAt),
+        ),
+    [entries],
+  );
+
+  const recent = useMemo(() => watched.slice(0, 12), [watched]);
+
+  const genres = useMemo<GenreOption[]>(() => {
+    const counts = new Map<string, number>();
+    watched.forEach((entry) => {
+      entry.genres.forEach((name) => counts.set(name, (counts.get(name) ?? 0) + 1));
+    });
+    return [...counts.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }, [watched]);
+
+  const activeGenre =
+    genre === "All" || genres.some((option) => option.name === genre) ? genre : "All";
+
+  const filtered = useMemo(
+    () =>
+      activeGenre === "All"
+        ? watched
+        : watched.filter((entry) => entry.genres.includes(activeGenre)),
+    [watched, activeGenre],
+  );
+
+  const selected = entries.find((entry) => entry.id === selectedId) ?? null;
+  const backdrop = resizePoster(recent[heroIndex]?.posterUrl ?? null, "w154");
+  const dominant = useDominantColor(backdrop);
+  const glowColor = dominant ?? GLOW_PALETTE[heroIndex % GLOW_PALETTE.length];
+
+  const openEntry = useCallback((entry: LibraryEntry) => setSelectedId(entry.id), []);
+  const closeEntry = useCallback(() => setSelectedId(null), []);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="relative">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-[-7rem] z-0 h-[700px] w-screen -translate-x-1/2 overflow-hidden"
+      >
+        <AnimatePresence>
+          {backdrop && (
+            <motion.div
+              key={backdrop}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.32 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 1 }}
+              className="absolute inset-0"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+              <Image
+                src={backdrop}
+                alt=""
+                fill
+                unoptimized
+                className="scale-125 object-cover blur-3xl"
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-void/70 to-void" />
+      </div>
+
+      <div className="relative z-10 space-y-14">
+        <QuickSearch entries={entries} ready={!loading && !error} onSelect={openEntry} />
+
+        <section aria-labelledby="hero-heading" className="relative space-y-2">
+          {recent.length > 0 && <AmbientGlow color={glowColor} />}
+          <header className="relative z-10 space-y-2 text-center">
+            <h1 id="hero-heading" className="text-5xl text-white text-glow-cyan sm:text-7xl">
+              Recently watched
+            </h1>
+            {watched.length > 0 && (
+              <p className="text-ink-muted">
+                {watched.length} {watched.length === 1 ? "title" : "titles"} in your vault
+              </p>
+            )}
+          </header>
+
+          {loading && entries.length === 0 && (
+            <div
+              role="status"
+              className="flex h-[420px] items-center justify-center gap-2 text-sm text-ink-muted"
             >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Loading your vault
+            </div>
+          )}
+
+          {error && (
+            <div role="alert" className="glass mx-auto max-w-md space-y-2 rounded-2xl p-5 text-center">
+              <p className="text-sm text-neon-magenta">{error}</p>
+              <button type="button" onClick={refresh} className="btn-ghost text-neon-cyan">
+                Try again
+              </button>
+            </div>
+          )}
+
+          {!loading && !error && watched.length === 0 && (
+            <div className="glass mx-auto flex max-w-md flex-col items-center gap-4 rounded-3xl px-6 py-12 text-center">
+              <p className="font-display text-3xl tracking-wide text-white">Your vault is empty</p>
+              <p className="text-sm text-ink-muted">
+                Add the first movie or series you have watched and it shows up here.
+              </p>
+              <Link href="/add" className="btn-neon">
+                <Plus className="h-4 w-4" strokeWidth={2.5} />
+                Add Memory
+              </Link>
+            </div>
+          )}
+
+          {recent.length > 0 && (
+            <PosterCarousel entries={recent} onOpen={openEntry} onActiveChange={setHeroIndex} />
+          )}
+        </section>
+
+        {watched.length > 0 && (
+          <section aria-labelledby="browse-heading" className="space-y-5">
+            <div className="space-y-4">
+              <h2 id="browse-heading" className="text-4xl text-white">
+                Browse by genre
+              </h2>
+              <GenreFilter
+                options={genres}
+                total={watched.length}
+                value={activeGenre}
+                onChange={setGenre}
+              />
+            </div>
+            <p className="text-sm text-ink-muted" aria-live="polite">
+              Showing {filtered.length} {filtered.length === 1 ? "title" : "titles"}
+              {activeGenre !== "All" ? ` in ${activeGenre}` : ""}
+            </p>
+            <PosterGrid entries={filtered} onOpen={openEntry} />
+          </section>
+        )}
+      </div>
+
+      <MemoryDetailModal entry={selected} onClose={closeEntry} />
     </div>
   );
 }
