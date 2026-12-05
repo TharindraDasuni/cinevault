@@ -5,6 +5,8 @@ import type { EntryStatus, LibraryEntry, MediaType, NewEntry } from "./types";
 const TABLE = "media_entries";
 const BUCKET = "memory-photos";
 const SESSION_MESSAGE = "Your session has expired. Sign in again to continue.";
+const CONFIG_MESSAGE =
+  "Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY. Add them to .env.local and restart the dev server.";
 
 interface MediaEntryRow {
   id: string;
@@ -37,6 +39,12 @@ export interface VaultStatus {
 
 let client: SupabaseClient | null = null;
 
+export function getConfigError(): string | null {
+  return process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    ? null
+    : CONFIG_MESSAGE;
+}
+
 export function getSupabase(): SupabaseClient {
   if (client) {
     return client;
@@ -46,9 +54,7 @@ export function getSupabase(): SupabaseClient {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!url || !key) {
-    throw new Error(
-      "Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY. Add them to .env.local and restart the dev server.",
-    );
+    throw new Error(CONFIG_MESSAGE);
   }
 
   client = createBrowserClient(url, key);

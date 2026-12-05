@@ -64,7 +64,15 @@ function LoginScreen() {
   const [confirm, setConfirm] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [toast, setToast] = useState<ToastState | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(() =>
+    params.get("error") === "confirm"
+      ? {
+          message:
+            "We could not sign you in from that link. If you confirmed your email, sign in below.",
+          variant: "error",
+        }
+      : null,
+  );
 
   const notify = useCallback((message: string, variant: ToastState["variant"]) => {
     setToast({ message, variant });
@@ -77,15 +85,6 @@ function LoginScreen() {
     const timer = setTimeout(() => setToast(null), 5000);
     return () => clearTimeout(timer);
   }, [toast]);
-
-  useEffect(() => {
-    if (params.get("error") === "confirm") {
-      notify(
-        "We could not sign you in from that link. If you confirmed your email, sign in below.",
-        "error",
-      );
-    }
-  }, [params, notify]);
 
   const switchMode = (value: Mode) => {
     setMode(value);

@@ -18,7 +18,7 @@ interface LibraryValue {
   entries: LibraryEntry[];
   loading: boolean;
   error: string | null;
-  refresh: () => Promise<void>;
+  refresh: () => void;
   saveEntry: (draft: NewEntry) => Promise<LibraryEntry>;
   markAsWatched: (
     id: string,
@@ -31,69 +31,94 @@ interface LibraryValue {
   getWatchlistEntry: (mediaType: MediaType, tmdbId: number) => LibraryEntry | undefined;
 }
 
+interface LoadResult {
+  userId: string;
+  entries: LibraryEntry[];
+  error: string | null;
+}
+
 const LibraryContext = createContext<LibraryValue | null>(null);
+const NO_ENTRIES: LibraryEntry[] = [];
 
 function latestFirst(a: LibraryEntry, b: LibraryEntry) {
   return (b.watchedDate ?? "").localeCompare(a.watchedDate ?? "");
 }
 
 export function LibraryProvider({ children }: { children: React.ReactNode }) {
-  const [entries, setEntries] = useState<LibraryEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const { user, ready, configError } = useAuth();
   const userId = user?.id ?? null;
-
-  const refresh = useCallback(async () => {
-    if (configError) {
-      setError(configError);
-      setLoading(false);
-      return;
-    }
-
-    if (!userId) {
-      setEntries([]);
-      setError(null);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    try {
-      setEntries(await db.getEntries());
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load your vault.");
-    } finally {
-      setLoading(false);
-    }
-  }, [userId, configError]);
+  const [result, setResult] = useState<LoadResult | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    if (ready) {
-      refresh();
+    if (!ready || configError || !userId) {
+      return;
     }
-  }, [ready, refresh]);
 
-  const saveEntry = useCallback(async (draft: NewEntry) => {
-    const created = await db.addEntry(draft);
-    setEntries((previous) => [created, ...previous]);
-    return created;
+    let active = true;
+
+    db.getEntries()
+      .then((data) => {
+        if (active) {
+          setResult({ userId, entries: data, error: null });
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setResult({
+            userId,
+            entries: [],
+            error: err instanceof Error ? err.message : "Could not load your vault.",
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [ready, configError, userId, reloadKey]);
+
+  const current = result && result.userId === userId ? result : null;
+  const entries = current ? current.entries : NO_ENTRIES;
+  const loading = !ready || (!configError && userId !== null && current === null);
+  const error = configError ?? current?.error ?? null;
+
+  const refresh = useCallback(() => {
+    setResult(null);
+    setReloadKey((key) => key + 1);
   }, []);
+
+  const updateEntries = useCallback((update: (list: LibraryEntry[]) => LibraryEntry[]) => {
+    setResult((previous) =>
+      previous ? { ...previous, entries: update(previous.entries) } : previous,
+    );
+  }, []);
+
+  const saveEntry = useCallback(
+    async (draft: NewEntry) => {
+      const created = await db.addEntry(draft);
+      updateEntries((list) => [created, ...list]);
+      return created;
+    },
+    [updateEntries],
+  );
 
   const markAsWatched = useCallback(
     async (id: string, watchedDate: string, details?: WatchedDetails) => {
       const updated = await db.moveWatchlistToWatched(id, watchedDate, details);
-      setEntries((previous) => previous.map((entry) => (entry.id === id ? updated : entry)));
+      updateEntries((list) => list.map((entry) => (entry.id === id ? updated : entry)));
       return updated;
     },
-    [],
+    [updateEntries],
   );
 
-  const removeEntry = useCallback(async (id: string) => {
-    await db.deleteEntry(id);
-    setEntries((previous) => previous.filter((entry) => entry.id !== id));
-  }, []);
+  const removeEntry = useCallback(
+    async (id: string) => {
+      await db.deleteEntry(id);
+      updateEntries((list) => list.filter((entry) => entry.id !== id));
+    },
+    [updateEntries],
+  );
 
   const watchedSorted = useMemo(
     () => entries.filter((entry) => entry.status === "watched").sort(latestFirst),

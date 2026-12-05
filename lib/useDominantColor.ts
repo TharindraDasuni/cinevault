@@ -42,7 +42,6 @@ export function useDominantColor(url: string | null): string | null {
 
   useEffect(() => {
     if (!url) {
-      setColor(null);
       return;
     }
 
@@ -107,5 +106,5 @@ export function useDominantColor(url: string | null): string | null {
     };
   }, [url]);
 
-  return color;
+  return url ? color : null;
 }

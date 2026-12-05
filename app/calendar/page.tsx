@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, History } from "lucide-react";
 import CalendarCell from "@/components/CalendarCell";
@@ -23,16 +23,34 @@ interface Cursor {
   month: number;
 }
 
+const subscribeNever = () => () => {};
+
+const currentMonthIndex = () => {
+  const now = new Date();
+  return now.getFullYear() * 12 + now.getMonth();
+};
+
+const serverMonthIndex = () => null;
+
 export default function CalendarPage() {
   const { entries, loading, error, refresh } = useLibrary();
-  const [cursor, setCursor] = useState<Cursor | null>(null);
+  const baseMonth = useSyncExternalStore<number | null>(
+    subscribeNever,
+    currentMonthIndex,
+    serverMonthIndex,
+  );
+  const [offset, setOffset] = useState(0);
   const [direction, setDirection] = useState(0);
   const [openDate, setOpenDate] = useState<string | null>(null);
 
-  useEffect(() => {
-    const now = new Date();
-    setCursor({ year: now.getFullYear(), month: now.getMonth() });
-  }, []);
+  const monthIndex = baseMonth === null ? null : baseMonth + offset;
+  const cursor = useMemo<Cursor | null>(
+    () =>
+      monthIndex === null
+        ? null
+        : { year: Math.floor(monthIndex / 12), month: monthIndex % 12 },
+    [monthIndex],
+  );
 
   const byDate = useMemo(() => {
     const map = new Map<string, LibraryEntry[]>();
@@ -91,34 +109,25 @@ export default function CalendarPage() {
 
   const shift = (delta: number) => {
     setDirection(delta);
-    setCursor((current) => {
-      if (!current) {
-        return current;
-      }
-      const next = new Date(current.year, current.month + delta, 1);
-      return { year: next.getFullYear(), month: next.getMonth() };
-    });
+    setOffset((current) => current + delta);
   };
 
   const goToToday = () => {
-    const now = new Date();
-    const target = { year: now.getFullYear(), month: now.getMonth() };
-    if (cursor) {
-      setDirection(
-        target.year * 12 + target.month >= cursor.year * 12 + cursor.month ? 1 : -1,
-      );
+    if (offset === 0) {
+      return;
     }
-    setCursor(target);
+    setDirection(offset < 0 ? 1 : -1);
+    setOffset(0);
   };
 
   const goToLatest = () => {
-    if (!latestISO || !cursor) {
+    if (!latestISO || baseMonth === null || monthIndex === null) {
       return;
     }
     const [year, month] = latestISO.split("-").map(Number);
-    const target = { year, month: month - 1 };
-    setDirection(target.year * 12 + target.month >= cursor.year * 12 + cursor.month ? 1 : -1);
-    setCursor(target);
+    const target = year * 12 + (month - 1);
+    setDirection(target >= monthIndex ? 1 : -1);
+    setOffset(target - baseMonth);
   };
 
   const summary = loading

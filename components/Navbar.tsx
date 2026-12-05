@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
   Bookmark,
@@ -25,24 +25,23 @@ const links = [
   { href: "/watchlist", label: "Watchlist", icon: Bookmark },
 ];
 
+function subscribeToScroll(callback: () => void) {
+  window.addEventListener("scroll", callback, { passive: true });
+  return () => window.removeEventListener("scroll", callback);
+}
+
+function readScrolled() {
+  return window.scrollY > 12;
+}
+
 export default function Navbar() {
   const pathname = usePathname();
   const { user, signOut } = useAuth();
   const { openAddMemory, openPlanToWatch } = useEntryDialogs();
-  const [open, setOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
+  const [openedAt, setOpenedAt] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
+  const scrolled = useSyncExternalStore(subscribeToScroll, readScrolled, () => false);
+  const open = openedAt === pathname;
 
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -160,7 +159,7 @@ export default function Navbar() {
 
               <button
                 type="button"
-                onClick={() => setOpen((v) => !v)}
+                onClick={() => setOpenedAt(open ? null : pathname)}
                 aria-expanded={open}
                 aria-controls="mobile-menu"
                 aria-label={open ? "Close menu" : "Open menu"}

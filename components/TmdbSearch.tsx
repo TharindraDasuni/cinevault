@@ -12,6 +12,14 @@ import { yearOf } from "@/lib/utils";
 
 type SearchStatus = "idle" | "loading" | "done" | "error";
 
+interface SearchOutcome {
+  query: string;
+  results: TmdbResult[];
+  error: string | null;
+}
+
+const NO_RESULTS: TmdbResult[] = [];
+
 interface TmdbSearchProps {
   statuses: EntryStatus[];
   accent: "cyan" | "violet";
@@ -41,39 +49,46 @@ export default function TmdbSearch({
   const listId = useId();
   const { entries, findByTitle, error: libraryError } = useLibrary();
   const [query, setQuery] = useState(initialQuery);
-  const [results, setResults] = useState<TmdbResult[]>([]);
-  const [status, setStatus] = useState<SearchStatus>("idle");
-  const [error, setError] = useState("");
+  const [outcome, setOutcome] = useState<SearchOutcome | null>(null);
   const [active, setActive] = useState(-1);
   const styles = ACCENT[accent];
 
   const duplicates = useMemo(() => findByTitle(query, statuses), [findByTitle, query, statuses]);
   const trimmed = query.trim();
-  const showPanel = trimmed.length >= 2 && status !== "idle";
+  const searching = trimmed.length >= 2;
+  const current = outcome && outcome.query === trimmed ? outcome : null;
+  const results = searching && outcome ? outcome.results : NO_RESULTS;
+  const status: SearchStatus = !searching
+    ? "idle"
+    : !current
+      ? "loading"
+      : current.error
+        ? "error"
+        : "done";
+  const error = current?.error ?? "";
+  const showPanel = searching;
 
   useEffect(() => {
     if (trimmed.length < 2) {
-      setResults([]);
-      setStatus("idle");
-      setActive(-1);
       return;
     }
 
     const controller = new AbortController();
-    setStatus("loading");
 
     const timer = setTimeout(async () => {
       try {
         const data = await searchMedia(trimmed, controller.signal);
-        setResults(data);
+        setOutcome({ query: trimmed, results: data, error: null });
         setActive(-1);
-        setStatus("done");
       } catch (err) {
         if (controller.signal.aborted) {
           return;
         }
-        setError(err instanceof Error ? err.message : "Search failed. Try again.");
-        setStatus("error");
+        setOutcome({
+          query: trimmed,
+          results: [],
+          error: err instanceof Error ? err.message : "Search failed. Try again.",
+        });
       }
     }, 300);
 
@@ -128,7 +143,10 @@ export default function TmdbSearch({
           autoComplete="off"
           spellCheck={false}
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(-1);
+          }}
           onKeyDown={handleKeyDown}
           placeholder="Search movies and series"
           className="min-w-0 flex-1 bg-transparent text-base text-white placeholder:text-ink-faint focus:outline-none focus-visible:outline-none"
@@ -139,7 +157,10 @@ export default function TmdbSearch({
         {query && (
           <button
             type="button"
-            onClick={() => setQuery("")}
+            onClick={() => {
+              setQuery("");
+              setActive(-1);
+            }}
             aria-label="Clear search"
             className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-white/10 hover:text-white"
           >

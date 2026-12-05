@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
-import { getSupabase } from "@/lib/supabase";
+import { getConfigError, getSupabase } from "@/lib/supabase";
 
 interface AuthValue {
   user: User | null;
@@ -16,49 +16,45 @@ const AuthContext = createContext<AuthValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const configError = getConfigError();
   const [user, setUser] = useState<User | null>(null);
-  const [ready, setReady] = useState(false);
-  const [configError, setConfigError] = useState<string | null>(null);
+  const [sessionLoaded, setSessionLoaded] = useState(false);
+  const ready = configError !== null || sessionLoaded;
 
   useEffect(() => {
+    if (configError) {
+      return;
+    }
+
     let active = true;
-    let unsubscribe = () => {};
+    const supabase = getSupabase();
 
-    try {
-      const supabase = getSupabase();
-
-      supabase.auth
-        .getSession()
-        .then(({ data }) => {
-          if (active) {
-            setUser(data.session?.user ?? null);
-            setReady(true);
-          }
-        })
-        .catch(() => {
-          if (active) {
-            setReady(true);
-          }
-        });
-
-      const { data } = supabase.auth.onAuthStateChange((event, session) => {
-        setUser(session?.user ?? null);
-        if (event === "SIGNED_OUT") {
-          router.replace("/login");
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (active) {
+          setUser(data.session?.user ?? null);
+          setSessionLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setSessionLoaded(true);
         }
       });
 
-      unsubscribe = () => data.subscription.unsubscribe();
-    } catch (err) {
-      setConfigError(err instanceof Error ? err.message : "Authentication is not configured.");
-      setReady(true);
-    }
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      setUser(session?.user ?? null);
+      if (event === "SIGNED_OUT") {
+        router.replace("/login");
+      }
+    });
 
     return () => {
       active = false;
-      unsubscribe();
+      data.subscription.unsubscribe();
     };
-  }, [router]);
+  }, [router, configError]);
 
   const signOut = useCallback(async () => {
     await getSupabase().auth.signOut();
