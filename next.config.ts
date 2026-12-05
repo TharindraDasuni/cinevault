@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  async redirects() {
+    return [{ source: "/add", destination: "/?new=memory", permanent: false }];
+  },
   async headers() {
     return [
       {

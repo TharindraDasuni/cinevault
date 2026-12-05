@@ -8,9 +8,10 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useAuth } from "@/components/AuthProvider";
 import * as db from "@/lib/supabase";
 import type { WatchedDetails } from "@/lib/supabase";
-import type { LibraryEntry, MediaType, NewEntry } from "@/lib/types";
+import type { EntryStatus, LibraryEntry, MediaType, NewEntry } from "@/lib/types";
 import { normalizeTitle } from "@/lib/utils";
 
 interface LibraryValue {
@@ -25,7 +26,7 @@ interface LibraryValue {
     details?: WatchedDetails,
   ) => Promise<LibraryEntry>;
   removeEntry: (id: string) => Promise<void>;
-  findWatchedByTitle: (query: string) => LibraryEntry[];
+  findByTitle: (query: string, statuses: EntryStatus[]) => LibraryEntry[];
   getWatchedEntry: (mediaType: MediaType, tmdbId: number) => LibraryEntry | undefined;
   getWatchlistEntry: (mediaType: MediaType, tmdbId: number) => LibraryEntry | undefined;
 }
@@ -40,8 +41,23 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const [entries, setEntries] = useState<LibraryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const { user, ready, configError } = useAuth();
+  const userId = user?.id ?? null;
 
   const refresh = useCallback(async () => {
+    if (configError) {
+      setError(configError);
+      setLoading(false);
+      return;
+    }
+
+    if (!userId) {
+      setEntries([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
       setEntries(await db.getEntries());
@@ -51,11 +67,13 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [userId, configError]);
 
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    if (ready) {
+      refresh();
+    }
+  }, [ready, refresh]);
 
   const saveEntry = useCallback(async (draft: NewEntry) => {
     const created = await db.addEntry(draft);
@@ -82,8 +100,16 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     [entries],
   );
 
-  const findWatchedByTitle = useCallback(
-    (query: string) => {
+  const watchlistSorted = useMemo(
+    () =>
+      entries
+        .filter((entry) => entry.status === "watchlist")
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [entries],
+  );
+
+  const findByTitle = useCallback(
+    (query: string, statuses: EntryStatus[]) => {
       const needle = normalizeTitle(query);
 
       if (needle.length < 3) {
@@ -92,10 +118,13 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
 
       const seen = new Set<string>();
 
-      return watchedSorted
-        .filter((entry) => normalizeTitle(entry.title).includes(needle))
+      return [...watchedSorted, ...watchlistSorted]
+        .filter(
+          (entry) =>
+            statuses.includes(entry.status) && normalizeTitle(entry.title).includes(needle),
+        )
         .filter((entry) => {
-          const key = `${entry.mediaType}:${entry.tmdbId}`;
+          const key = `${entry.status}:${entry.mediaType}:${entry.tmdbId}`;
           if (seen.has(key)) {
             return false;
           }
@@ -104,7 +133,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         })
         .slice(0, 3);
     },
-    [watchedSorted],
+    [watchedSorted, watchlistSorted],
   );
 
   const getWatchedEntry = useCallback(
@@ -115,11 +144,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
 
   const getWatchlistEntry = useCallback(
     (mediaType: MediaType, tmdbId: number) =>
-      entries.find(
-        (entry) =>
-          entry.status === "watchlist" && entry.mediaType === mediaType && entry.tmdbId === tmdbId,
-      ),
-    [entries],
+      watchlistSorted.find((entry) => entry.mediaType === mediaType && entry.tmdbId === tmdbId),
+    [watchlistSorted],
   );
 
   const value = useMemo(
@@ -131,7 +157,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       saveEntry,
       markAsWatched,
       removeEntry,
-      findWatchedByTitle,
+      findByTitle,
       getWatchedEntry,
       getWatchlistEntry,
     }),
@@ -143,7 +169,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       saveEntry,
       markAsWatched,
       removeEntry,
-      findWatchedByTitle,
+      findByTitle,
       getWatchedEntry,
       getWatchlistEntry,
     ],

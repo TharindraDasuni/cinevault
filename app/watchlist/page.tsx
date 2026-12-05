@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Loader2, Plus } from "lucide-react";
+import { BookmarkPlus, Loader2 } from "lucide-react";
 import GenreFilter, { countGenres } from "@/components/GenreFilter";
+import { useEntryDialogs } from "@/components/EntryDialogsProvider";
 import { useLibrary } from "@/components/LibraryProvider";
 import MarkWatchedModal from "@/components/MarkWatchedModal";
 import Toast from "@/components/Toast";
@@ -12,6 +12,7 @@ import WatchlistCard from "@/components/WatchlistCard";
 
 export default function WatchlistPage() {
   const { entries, loading, error, refresh, removeEntry } = useLibrary();
+  const { openPlanToWatch } = useEntryDialogs();
   const [genre, setGenre] = useState("All");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -67,10 +68,10 @@ export default function WatchlistPage() {
                 : `${watchlist.length} ${watchlist.length === 1 ? "title" : "titles"} waiting for you`}
           </p>
         </div>
-        <Link href="/add" className="btn-neon">
-          <Plus className="h-4 w-4" strokeWidth={2.5} />
-          Add Memory
-        </Link>
+        <button type="button" onClick={() => openPlanToWatch()} className="btn-violet">
+          <BookmarkPlus className="h-4 w-4" strokeWidth={2.25} />
+          Plan to Watch
+        </button>
       </header>
 
       {error && (
@@ -93,12 +94,12 @@ export default function WatchlistPage() {
         <div className="glass mx-auto flex max-w-md flex-col items-center gap-4 rounded-3xl px-6 py-12 text-center">
           <p className="font-display text-3xl tracking-wide text-white">Your watchlist is empty</p>
           <p className="text-sm text-ink-muted">
-            Search for a movie or series on the Add page and save it as Plan to Watch.
+            Search for a movie or series and save it for later.
           </p>
-          <Link href="/add" className="btn-neon">
-            <Plus className="h-4 w-4" strokeWidth={2.5} />
-            Add Memory
-          </Link>
+          <button type="button" onClick={() => openPlanToWatch()} className="btn-violet">
+            <BookmarkPlus className="h-4 w-4" strokeWidth={2.25} />
+            Plan to Watch
+          </button>
         </div>
       )}
 

@@ -1,9 +1,9 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bookmark, Eye, Search, X } from "lucide-react";
+import { Bookmark, BookmarkPlus, Eye, Plus, Search, X } from "lucide-react";
+import { useEntryDialogs } from "@/components/EntryDialogsProvider";
 import Poster from "@/components/Poster";
 import type { LibraryEntry } from "@/lib/types";
 import { formatDate, normalizeTitle, resizePoster } from "@/lib/utils";
@@ -16,6 +16,7 @@ interface QuickSearchProps {
 
 export default function QuickSearch({ entries, ready, onSelect }: QuickSearchProps) {
   const listId = useId();
+  const { openAddMemory, openPlanToWatch } = useEntryDialogs();
   const [query, setQuery] = useState("");
   const needle = normalizeTitle(query);
 
@@ -90,16 +91,31 @@ export default function QuickSearch({ entries, ready, onSelect }: QuickSearchPro
               className="glass rounded-2xl p-2"
             >
               {matches.length === 0 ? (
-                <div className="space-y-1 px-3 py-4">
-                  <p className="text-sm text-white">
-                    Nothing called &ldquo;{query.trim()}&rdquo; in your vault.
-                  </p>
-                  <p className="text-sm text-ink-muted">
-                    You haven&apos;t watched it yet.{" "}
-                    <Link href="/add" className="text-neon-cyan underline-offset-4 hover:underline">
-                      Search TMDB and add it
-                    </Link>
-                  </p>
+                <div className="space-y-3 px-3 py-4">
+                  <div className="space-y-1">
+                    <p className="text-sm text-white">
+                      Nothing called &ldquo;{query.trim()}&rdquo; in your vault.
+                    </p>
+                    <p className="text-sm text-ink-muted">You haven&apos;t watched it yet.</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openAddMemory(query.trim())}
+                      className="btn-neon px-4 py-2 text-xs"
+                    >
+                      <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
+                      Add Memory
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openPlanToWatch(query.trim())}
+                      className="btn-violet px-4 py-2 text-xs"
+                    >
+                      <BookmarkPlus className="h-3.5 w-3.5" strokeWidth={2.25} />
+                      Plan to Watch
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <>

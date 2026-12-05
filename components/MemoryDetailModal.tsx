@@ -3,8 +3,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bookmark, CalendarDays, Film, Star, Tv, X } from "lucide-react";
+import { Bookmark, CalendarDays, Film, Loader2, Star, Trash2, Tv, X } from "lucide-react";
 import Lightbox from "@/components/Lightbox";
+import { useLibrary } from "@/components/LibraryProvider";
 import Poster from "@/components/Poster";
 import type { LibraryEntry } from "@/lib/types";
 import { formatDate, resizePoster } from "@/lib/utils";
@@ -34,6 +35,23 @@ function MemoryDialog({ entry, onClose }: { entry: LibraryEntry; onClose: () => 
   const [lightbox, setLightbox] = useState<number | null>(null);
   const watched = entry.status === "watched";
   const isMovie = entry.mediaType === "movie";
+  const { removeEntry } = useLibrary();
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleDelete = async () => {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await removeEntry(entry.id);
+      onClose();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete this entry. Try again.");
+      setDeleting(false);
+      setConfirming(false);
+    }
+  };
 
   useEffect(() => {
     dialogRef.current?.focus();
@@ -218,6 +236,51 @@ function MemoryDialog({ entry, onClose }: { entry: LibraryEntry; onClose: () => 
                 <p className="text-sm text-ink-faint">No memory photos attached yet.</p>
               )}
             </section>
+
+            <div className="flex flex-wrap items-center gap-3 border-t border-white/10 pt-5">
+              {confirming ? (
+                <>
+                  <p className="text-sm text-ink-muted">
+                    Delete this entry{entry.photos.length > 0 ? " and its photos" : ""}?
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    disabled={deleting}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-neon-magenta/60 bg-neon-magenta/10 px-3.5 py-1.5 text-xs font-medium text-neon-magenta disabled:opacity-50"
+                  >
+                    {deleting ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                    Delete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirming(false)}
+                    disabled={deleting}
+                    className="rounded-full px-3 py-1.5 text-xs text-ink-muted transition-colors hover:text-white"
+                  >
+                    Keep
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirming(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-ink-faint transition-colors hover:text-neon-magenta"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete entry
+                </button>
+              )}
+              {deleteError && (
+                <p role="alert" className="text-xs text-neon-magenta">
+                  {deleteError}
+                </p>
+              )}
+            </div>
           </div>
         </div>
       </motion.div>

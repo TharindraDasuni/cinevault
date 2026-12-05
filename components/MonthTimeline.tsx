@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { motion } from "framer-motion";
 import { Star } from "lucide-react";
+import { useEntryDialogs } from "@/components/EntryDialogsProvider";
 import Poster from "@/components/Poster";
 import { gridItem } from "@/lib/motion";
 import type { LibraryEntry } from "@/lib/types";
@@ -15,13 +15,19 @@ interface MonthTimelineProps {
 }
 
 export default function MonthTimeline({ entries, monthLabel, onOpenDate }: MonthTimelineProps) {
+  const { openAddMemory } = useEntryDialogs();
+
   if (entries.length === 0) {
     return (
       <p className="text-sm text-ink-muted">
         Nothing watched in {monthLabel} yet.{" "}
-        <Link href="/add" className="text-neon-cyan underline-offset-4 hover:underline">
+        <button
+          type="button"
+          onClick={() => openAddMemory()}
+          className="text-neon-cyan underline-offset-4 hover:underline"
+        >
           Add a memory
-        </Link>
+        </button>
       </p>
     );
   }

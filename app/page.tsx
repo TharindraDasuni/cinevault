@@ -2,10 +2,10 @@
 
 import { useCallback, useMemo, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Loader2, Plus } from "lucide-react";
 import GenreFilter, { type GenreOption } from "@/components/GenreFilter";
+import { useEntryDialogs } from "@/components/EntryDialogsProvider";
 import { useLibrary } from "@/components/LibraryProvider";
 import MemoryDetailModal from "@/components/MemoryDetailModal";
 import PosterCarousel from "@/components/PosterCarousel";
@@ -20,6 +20,7 @@ const GLOW_PALETTE = ["184 100% 50%", "333 100% 50%", "263 90% 66%"];
 
 export default function HomePage() {
   const { entries, loading, error, refresh } = useLibrary();
+  const { openAddMemory } = useEntryDialogs();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [heroIndex, setHeroIndex] = useState(0);
   const [genre, setGenre] = useState("All");
@@ -137,10 +138,10 @@ export default function HomePage() {
               <p className="text-sm text-ink-muted">
                 Add the first movie or series you have watched and it shows up here.
               </p>
-              <Link href="/add" className="btn-neon">
+              <button type="button" onClick={() => openAddMemory()} className="btn-neon">
                 <Plus className="h-4 w-4" strokeWidth={2.5} />
                 Add Memory
-              </Link>
+              </button>
             </div>
           )}
 

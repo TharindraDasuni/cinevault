@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bebas_Neue, Manrope } from "next/font/google";
 import "./globals.css";
-import Navbar from "@/components/Navbar";
+import AppShell from "@/components/AppShell";
 import Providers from "@/components/Providers";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
 
@@ -51,10 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${display.variable} ${body.variable}`}>
       <body>
         <Providers>
-          <Navbar />
-          <main className="mx-auto max-w-7xl px-4 pb-[calc(5rem_+_env(safe-area-inset-bottom))] pt-[calc(7rem_+_env(safe-area-inset-top))] sm:px-6">
-            {children}
-          </main>
+          <AppShell>{children}</AppShell>
         </Providers>
         <ServiceWorkerRegister />
       </body>
